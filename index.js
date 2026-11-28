@@ -180,14 +180,40 @@ exports.getRoomNameFromXY = function(x,y) {
     return ""+x+y;
 }
 
-exports.calcWorldSize = function(rooms) {
-    var minX = Infinity, minY = Infinity, maxX = 0, maxY = 0;
+/**
+ * The shard boundary: the rectangle of world coordinates spanned by the rooms.
+ * @param {{_id: string}[]} rooms Room documents.
+ * @param {boolean} [strictNames=true] Only accept standard world room names.
+ * @returns {{x: number, y: number, width: number, height: number}|null} Minimum coordinates and
+ *     size, or null when there are no rooms with valid names.
+ */
+exports.calcWorldBounds = function(rooms, strictNames = true) {
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     rooms.forEach(room => {
+        if(strictNames && !/^[WE]\d+[NS]\d+$/.test(room._id)) {
+            return;
+        }
         var [x,y] = exports.roomNameToXY(room._id);
         if(x < minX) minX = x;
         if(y < minY) minY = y;
         if(x > maxX) maxX = x;
         if(y > maxY) maxY = y;
     });
-    return Math.max(maxX - minX + 1, maxY - minY + 1);
+    if(minX > maxX) {
+        return null;
+    }
+    return {x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1};
+};
+
+exports.calcWorldSizeFromBounds = function(bounds) {
+    if(!bounds) {
+        return -Infinity;
+    }
+    var {x, y, width, height} = bounds;
+    // The legacy size calculation uses an upper bound of at least zero on each axis.
+    return Math.max(width, height, 1 - x, 1 - y);
+};
+
+exports.calcWorldSize = function(rooms) {
+    return exports.calcWorldSizeFromBounds(exports.calcWorldBounds(rooms, false));
 };
